@@ -57,6 +57,7 @@ AMG-TelegramBot/
 ├── requirements.txt       # Python dependencies
 ├── .env.example           # Environment variable template
 ├── .gitignore
+├── LICENSE                # MIT License
 ├── Procfile               # Process entry point for supported hosting platforms
 └── README.md
 ```
@@ -193,7 +194,7 @@ The exact behavior of some menu buttons and commands may depend on runtime state
 
 ## License
 
-No license file is currently included. Add a license if you want to define how others may use, modify, and redistribute the project.
+This project is licensed under the [MIT License](LICENSE).
 
 ---
 
