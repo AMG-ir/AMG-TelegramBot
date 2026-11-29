@@ -19,7 +19,8 @@ A Persian-first, multifunctional Telegram bot built with Python and `python-tele
 - Sponsor-channel membership check.
 
 ### Group features
-- Welcome and group-panel interactions.
+- Group panel (send `پنل ربات`) with buttons for anti-link, welcome message, proxies, support, AI chat, Hafez, games, leaderboard, profile, and VIP status.
+- Custom welcome message for new members, set with `/setwelcome`.
 - Configurable anti-link behavior through bot controls.
 - XP and level messages for group activity.
 - Keyword-triggered responses and Hafez fortune interaction.
@@ -33,7 +34,7 @@ A Persian-first, multifunctional Telegram bot built with Python and `python-tele
 - Add/remove VIP users and list VIP users.
 - Add/remove sponsor channels and list configured channels.
 - Add/remove proxies.
-- Reply to users and manage support tickets.
+- Reply to users (by replying to the forwarded message or with `/reply`) and manage support tickets.
 - Add/remove special user greetings.
 
 Some features depend on Telegram permissions, correct channel configuration, and the bot being granted the appropriate admin rights in groups/channels.
@@ -167,6 +168,15 @@ These commands are restricted by the admin checks implemented in the bot.
 | `/addspecial <user_id> <message>` | Add a special greeting |
 | `/removespecial <user_id>` | Remove a special greeting |
 
+### Group admin commands
+
+These work inside a group and require the sender to be an admin of that group.
+
+| Command | Purpose |
+| --- | --- |
+| `/setwelcome <text>` | Set the welcome message for new members (use `{name}` for the member's name) |
+| `ضد لینک روشن` / `ضد لینک خاموش` | Enable / disable anti-link (plain text message) |
+
 The exact behavior of some menu buttons and commands may depend on runtime state and Telegram chat permissions.
 
 ## Anti-link
@@ -183,7 +193,7 @@ In a group, a group admin can send `ضد لینک روشن` to enable link delet
 
 ## Current limitations
 
-- There is no database or durable storage for users, VIPs, tickets, scores, proxies, or group settings.
+- There is no database or durable storage for users, VIPs, tickets, scores, proxies, welcome messages, or group settings.
 - Sponsor channels are still hard-coded and should be moved into environment variables or persistent configuration.
 - The project does not include an automated test suite.
 - AI requests require a valid OpenRouter key and network access.
