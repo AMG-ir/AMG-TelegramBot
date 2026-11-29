@@ -7,7 +7,7 @@ import random
 from collections import defaultdict
 from datetime import datetime
 from telegram import Update, ReplyKeyboardMarkup, InlineKeyboardButton, InlineKeyboardMarkup, ChatMember
-from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import ApplicationBuilder, ApplicationHandlerStop, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import math, time, random, asyncio
 from collections import defaultdict
@@ -16,8 +16,15 @@ from collections import defaultdict
 # تنظیمات
 load_dotenv()
 TOKEN = os.getenv("BOT_AMG") 
-ADMIN_IDS = 6807376124
-ADMIN_ID = {6807376124} 
+
+# آیدی عددی ادمین از فایل .env خوانده می‌شود (ADMIN_ID)
+try:
+    ADMIN_IDS = int(os.getenv("ADMIN_ID", "0"))
+except ValueError:
+    ADMIN_IDS = 0
+if not ADMIN_IDS:
+    print("⚠️ ADMIN_ID در فایل .env تنظیم نشده؛ دستورهای ادمین غیرفعال هستند.")
+ADMIN_ID = {ADMIN_IDS}
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
 
@@ -29,9 +36,9 @@ SPONSORED_CHANNELS = [
 
 
 # کاربران خاص
-special_users = {
-    6807376124: "💎 سلام آدریانو! به منطقه ویژه خودت خوش اومدی."
-}
+special_users = {}
+if ADMIN_IDS:
+    special_users[ADMIN_IDS] = "💎 سلام آدریانو! به منطقه ویژه خودت خوش اومدی."
 
 group_stats = defaultdict(lambda: {
     "messages": defaultdict(int),        # user_id: تعداد پیام‌ها
@@ -762,7 +769,7 @@ async def admin_action_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     target_id_text = update.message.text
     if not target_id_text.isdigit():
         await update.message.reply_text("⚠️ لطفاً فقط آیدی عددی ارسال کنید.")
-        return
+        raise ApplicationHandlerStop
 
     target_id = int(target_id_text)
 
@@ -774,6 +781,7 @@ async def admin_action_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         await update.message.reply_text(f"✅ کاربر با آیدی {target_id} آنبن شد.")
 
     context.user_data['action'] = None
+    raise ApplicationHandlerStop
 
 # --- دستور چت با هوش مصنوعی ---
 
@@ -841,8 +849,15 @@ async def anti_link_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if has_link:
         print("🧨 لینک شناسایی شد")
-        await update.message.delete()
+        try:
+            await update.message.delete()
+        except Exception as e:
+            # معمولاً یعنی ربات در گروه ادمین نیست یا اجازه حذف پیام ندارد
+            print("⚠️ حذف پیام ناموفق بود (ربات ادمین نیست؟):", e)
+            return
         await update.message.reply_text(f"⚠️ ارسال لینک در این گروه ممنوعه، {update.effective_user.first_name}!")
+        # جلوگیری از اجرای هندلرهای بعدی روی پیام حذف‌شده
+        raise ApplicationHandlerStop
 
 
 
@@ -1612,10 +1627,12 @@ def main():
     app.add_handler(CallbackQueryHandler(handle_rps_choice, pattern="^rps_"))
     app.add_handler(CallbackQueryHandler(button))
 
+    # نکته: در python-telegram-bot در هر group فقط اولین هندلر مطابق اجرا می‌شود.
+    # به همین دلیل ضد لینک و هندلر بن/آنبن در group های جدا (قبل از handle_user_msg) ثبت شده‌اند.
+    app.add_handler(MessageHandler(filters.TEXT & filters.User(user_id=ADMIN_ID), admin_action_handler), group=-2)
+    app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.GROUPS, anti_link_handler), group=-1)
+
     app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.GROUPS, handle_user_msg))
-    app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.PRIVATE, handle_user_msg))
-    app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.GROUPS, anti_link_handler))
-    app.add_handler(MessageHandler(filters.TEXT & filters.User(user_id=ADMIN_ID), admin_action_handler))
     app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.PRIVATE, handle_user_msg))
     app.add_handler(MessageHandler(
         filters.REPLY & filters.ChatType.PRIVATE & filters.User(user_id=ADMIN_IDS),
