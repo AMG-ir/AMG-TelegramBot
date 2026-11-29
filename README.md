@@ -66,6 +66,7 @@ AMG-TelegramBot/
 
 - Python 3.9 or newer (use a currently supported Python version compatible with the pinned Telegram library).
 - A Telegram bot token created with BotFather.
+- Your numeric Telegram user ID (the bot admin).
 - An OpenRouter API key only if you want to use the AI feature.
 
 ## Setup
@@ -107,11 +108,12 @@ Copy `.env.example` to `.env` and fill in your own values:
 ```dotenv
 BOT_AMG=your_telegram_bot_token
 OPENROUTER_API_KEY=your_openrouter_api_key
+ADMIN_ID=your_numeric_telegram_user_id
 ```
 
 Keep `.env` private. Never commit real tokens or API keys. If a token or key has already been committed to a public repository, revoke/rotate it; deleting the file in a later commit does not remove it from Git history.
 
-The main script reads the Telegram token from `BOT_AMG` and the AI key from `OPENROUTER_API_KEY`.
+The main script reads the Telegram token from `BOT_AMG`, the AI key from `OPENROUTER_API_KEY`, and the admin's numeric Telegram ID from `ADMIN_ID`. If `ADMIN_ID` is missing, the bot still starts but admin-only commands are disabled.
 
 ### 5. Run the bot
 
@@ -167,10 +169,14 @@ These commands are restricted by the admin checks implemented in the bot.
 
 The exact behavior of some menu buttons and commands may depend on runtime state and Telegram chat permissions.
 
+## Anti-link
+
+In a group, a group admin can send `ضد لینک روشن` to enable link deletion and `ضد لینک خاموش` to disable it. The bot must be an admin in the group with permission to delete messages. When enabled, messages containing links (`http://`, `https://`, `t.me/`, `telegram.me/`, or link entities) are deleted and a warning is posted.
+
 ## Configuration notes
 
 - Sponsor channels are configured in `BOT.py`; the bot must be able to check membership for those channels.
-- The admin ID is currently configured in the source code. Before deploying your own instance, review and replace the configured admin ID(s) with your own Telegram numeric ID.
+- The admin ID is read from the `ADMIN_ID` environment variable (see `.env.example`).
 - The AI model and OpenRouter endpoint are configured in the AI handler in `BOT.py`.
 - The bot currently keeps most data in Python sets and dictionaries. Restarting the process clears that data; this version does not use a database for persistence.
 - The `Procfile` should start `BOT.py`, which is the actual entry point.
@@ -178,7 +184,7 @@ The exact behavior of some menu buttons and commands may depend on runtime state
 ## Current limitations
 
 - There is no database or durable storage for users, VIPs, tickets, scores, proxies, or group settings.
-- Some settings and admin identifiers are hard-coded and should be moved into environment variables or persistent configuration.
+- Sponsor channels are still hard-coded and should be moved into environment variables or persistent configuration.
 - The project does not include an automated test suite.
 - AI requests require a valid OpenRouter key and network access.
 - The bot's behavior in groups depends on privacy settings, bot permissions, and handler ordering.
