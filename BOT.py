@@ -54,6 +54,7 @@ referrer_map = {}  # user_id: معرف چه کسی بوده
 user_data = {} 
 vip_users = set()
 anti_link_groups = set()
+welcome_messages = {}  # chat_id: متن خوشامد
 proxy_list = []
 user_scores = defaultdict(int)  # user_id: total_score
 user_ids = set()
@@ -93,7 +94,7 @@ help_pages = {
         "👋 خوشامدگویی خودکار\n"
         "📢 سفارش تبلیغ\n"
         "🌐 اشتراک پروکسی (ادمین فقط)\n\n"
-        "📝 دستورها:\n'ضد لینک روشن/خاموش' — مدیریت ضد لینک\nپنل ربات — نمایش پنل گروهی\n/addproxy <proxy> — افزودن پروکسی\n/removeproxy — حذف پروکسی‌ها",
+        "📝 دستورها:\n'ضد لینک روشن/خاموش' — مدیریت ضد لینک\nپنل ربات — نمایش پنل گروهی\n/setwelcome <متن> — تنظیم پیام خوشامد (ادمین گروه)\n/addproxy <proxy> — افزودن پروکسی\n/removeproxy — حذف پروکسی‌ها",
 
         "📖 *راهنمای ربات AMG — نسخه ۲۰۲۵ (صفحه ۳)*\n\n"
         "🎉 سیستم کاربری:\n"
@@ -131,7 +132,7 @@ help_pages = {
         "👋 Auto Welcome Messages\n"
         "📢 Ad Requests\n"
         "🌐 Proxy Sharing (admin only)\n\n"
-        "📝 Commands:\nضد لینک روشن / خاموش — Manage Anti-Link\nپنل ربات — Show Group Panel\n/addproxy <proxy> — Add proxy\n/removeproxy — Remove proxies",
+        "📝 Commands:\nضد لینک روشن / خاموش — Manage Anti-Link\nپنل ربات — Show Group Panel\n/setwelcome <text> — Set welcome message (group admins)\n/addproxy <proxy> — Add proxy\n/removeproxy — Remove proxies",
 
         "📖 *AMG Bot Guide — 2025 Edition (Page 3)*\n\n"
         "🎉 User System:\n"
@@ -232,6 +233,16 @@ async def check_channel_membership(user_id: int, context: ContextTypes.DEFAULT_T
     return True
 
 
+# --- بررسی ادمین بودن در گروه ---
+
+async def is_group_admin(context: ContextTypes.DEFAULT_TYPE, chat_id: int, user_id: int) -> bool:
+    try:
+        member = await context.bot.get_chat_member(chat_id, user_id)
+        return member.status in ["administrator", "creator"]
+    except Exception:
+        return False
+
+
 # --- دکمه‌های inline ---
 
 async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -242,10 +253,84 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data == "enable_anti_link":
         chat = query.message.chat
         if chat.type in ["supergroup", "group"]:
+            if not await is_group_admin(context, chat.id, user_id):
+                await query.message.reply_text("⚠️ فقط ادمین‌های گروه می‌تونن ضد لینک رو فعال کنن.")
+                return
             anti_link_groups.add(chat.id)
             await query.edit_message_text("🛡️ ضد لینک در این گروه فعال شد.")
         else:
             await query.edit_message_text("⚠️ فقط تو گروه می‌تونی ضد لینک فعال کنی.")
+
+    elif query.data == "disable_anti_link":
+        chat = query.message.chat
+        if chat.type not in ["supergroup", "group"]:
+            await query.message.reply_text("⚠️ این گزینه فقط داخل گروه کار می‌کنه.")
+        elif not await is_group_admin(context, chat.id, user_id):
+            await query.message.reply_text("⚠️ فقط ادمین‌های گروه می‌تونن ضد لینک رو خاموش کنن.")
+        elif chat.id in anti_link_groups:
+            anti_link_groups.discard(chat.id)
+            await query.message.reply_text("❌ ضد لینک برای این گروه خاموش شد.")
+        else:
+            await query.message.reply_text("ℹ️ ضد لینک قبلاً در این گروه غیرفعال بوده.")
+
+    elif query.data == "set_welcome":
+        chat = query.message.chat
+        if chat.type not in ["supergroup", "group"]:
+            await query.message.reply_text("⚠️ این گزینه فقط داخل گروه کار می‌کنه.")
+        elif not await is_group_admin(context, chat.id, user_id):
+            await query.message.reply_text("⚠️ فقط ادمین‌های گروه می‌تونن پیام خوشامد رو تنظیم کنن.")
+        else:
+            await query.message.reply_text(
+                "👋 برای تنظیم پیام خوشامد این دستور رو بفرست:\n"
+                "/setwelcome سلام {name}، به گروه خوش اومدی!\n\n"
+                "به‌جای {name} اسم کاربر جدید قرار می‌گیره."
+            )
+
+    elif query.data == "del_welcome":
+        chat = query.message.chat
+        if chat.type not in ["supergroup", "group"]:
+            await query.message.reply_text("⚠️ این گزینه فقط داخل گروه کار می‌کنه.")
+        elif not await is_group_admin(context, chat.id, user_id):
+            await query.message.reply_text("⚠️ فقط ادمین‌های گروه می‌تونن پیام خوشامد رو حذف کنن.")
+        elif welcome_messages.pop(chat.id, None) is not None:
+            await query.message.reply_text("❌ پیام خوشامد این گروه حذف شد.")
+        else:
+            await query.message.reply_text("ℹ️ برای این گروه پیام خوشامدی تنظیم نشده.")
+
+    elif query.data == "advertise":
+        await query.message.reply_text(
+            "📢 برای سفارش تبلیغ، به چت خصوصی ربات بیا و گزینه «📢 سفارش تبلیغ» رو بزن:\n"
+            f"https://t.me/{context.bot.username}"
+        )
+
+    elif query.data == "chat_ai":
+        if not await check_channel_membership(user_id, context):
+            await query.message.reply_text("⚠️ برای استفاده از هوش مصنوعی، باید عضو کانال‌های اسپانسر بشی:\n" +
+                                           "\n".join([f"📢 {channel}" for channel in SPONSORED_CHANNELS]))
+        elif user_id not in vip_users:
+            await query.message.reply_text("🛑 برای استفاده از هوش مصنوعی، باید ۳ نفر رو با لینک اختصاصی خودت به ربات دعوت کنی.\n\n"
+                                           f"📎 لینک دعوتت:\nhttps://t.me/{context.bot.username}?start=ref_{user_id}")
+        else:
+            await query.message.reply_text("❓ سوالت رو با دستور `/ask سوالت` بپرس.")
+
+    elif query.data == "hafez":
+        fortune = random.choice(hafez_fortunes)
+        await query.message.reply_text(
+            f"📜 فال حافظ برای {query.from_user.first_name}:\n\n"
+            f"{fortune['verse']}\n\n📖 تعبیر:\n{fortune['meaning']}"
+        )
+
+    elif query.data == "start_game":
+        await start_game(update, context)
+
+    elif query.data == "top":
+        await show_top(update, context)
+
+    elif query.data == "profile":
+        await show_profile(update, context)
+
+    elif query.data == "vipme":
+        await vipme(update, context)
 
     elif query.data == "chat_amg":
         if user_id in special_users:
@@ -276,7 +361,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif query.data == "support":
         await query.message.reply_text("🆘 درخواست پشتیبانی شما ثبت شد. لطفاً سوال یا مشکل خود را ارسال کنید.")
-        tickets[user_id] = "درخواست پشتیبانی ثبت شده"
+        tickets[user_id] = {"status": "🟡 در انتظار پاسخ", "messages": []}
         context.user_data["chat_support"] = True
 
     elif query.data == "check_subscription":
@@ -303,6 +388,34 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(f"🌐 پروکسی‌های جدید:\n\n{proxies}")
         else:
             await query.message.reply_text("⚠️ هنوز پروکسی‌ای ثبت نشده.")
+
+
+# --- پیام خوشامد گروه ---
+
+async def set_welcome(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat = update.effective_chat
+    if chat.type not in ["group", "supergroup"]:
+        await update.message.reply_text("⚠️ این دستور فقط داخل گروه کار می‌کنه.")
+        return
+    if not await is_group_admin(context, chat.id, update.effective_user.id):
+        await update.message.reply_text("⚠️ فقط ادمین‌های گروه می‌تونن پیام خوشامد رو تنظیم کنن.")
+        return
+    if not context.args:
+        await update.message.reply_text("⚠️ استفاده صحیح: /setwelcome <متن> (برای اسم کاربر {name} بنویس)")
+        return
+    welcome_messages[chat.id] = " ".join(context.args)
+    await update.message.reply_text("✅ پیام خوشامد این گروه تنظیم شد.")
+
+
+async def welcome_new_members(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = welcome_messages.get(update.effective_chat.id)
+    if not text:
+        return
+    for member in update.message.new_chat_members:
+        if member.is_bot:
+            continue
+        await update.message.reply_text(text.replace("{name}", member.first_name or ""))
+
 
 # --- مدیریت پیام‌ها از کاربران و گروه‌ها ---
 
@@ -891,12 +1004,14 @@ async def show_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
     level = xp_info.get("level", 1)
 
     # محاسبه برای رسیدن به لِول بعدی
+    # سطح L از ۱۰۰ × (L-1)^2 امتیاز شروع می‌شود (مطابق compute_level_from_xp)
     next_level = level + 1
-    next_level_xp = 100 * (next_level ** 2)
+    current_level_xp = 100 * ((level - 1) ** 2)
+    next_level_xp = 100 * ((next_level - 1) ** 2)
     xp_needed = max(next_level_xp - xp, 0)
 
-    # نوار پیشرفت
-    bar = format_progress_bar(xp, next_level_xp, length=20)
+    # نوار پیشرفت (پیشرفت داخل سطح فعلی)
+    bar = format_progress_bar(xp - current_level_xp, next_level_xp - current_level_xp, length=20)
 
     # دعوت‌ها و وضعیت VIP
     invites = invite_count.get(user_id, 0)
@@ -1070,7 +1185,7 @@ async def handle_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE)
     user_id = context.bot_data.get(f"reply_to:{reply_to_msg_id}")
 
     if not user_id:
-        await update.message.reply_text("❌ نتونستم کاربری که بهش ریپلای کردی رو پیدا کنم.")
+        # این ریپلای به پیامِ فرستاده‌شده از طرف یک کاربر نیست؛ بگذار هندلرهای عادی ادامه بدهند
         return
 
     # ارسال پاسخ به کاربر اصلی
@@ -1096,6 +1211,9 @@ async def handle_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     except Exception as e:
         await update.message.reply_text(f"❌ خطا در ارسال پیام به کاربر:\n{e}")
+
+    # جلوگیری از اجرای هندلرهای بعدی روی پاسخ ادمین
+    raise ApplicationHandlerStop
 
 
 
@@ -1181,7 +1299,7 @@ async def vipme(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     count = invite_count.get(user_id, 0)
     is_vip = "✅ شما در لیست VIP هستید." if user_id in vip_users else "❌ شما هنوز VIP نیستید."
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         f"👥 تعداد دعوت‌شده‌ها: {count}\n{is_vip}\n\n"
         f"📎 لینک اختصاصی شما:\nhttps://t.me/{context.bot.username}?start=ref_{user_id}"
     )
@@ -1267,7 +1385,7 @@ async def start_game(update, context):
     user_id = update.effective_user.id
     
     if user_id in user_games and user_games[user_id]["playing"]:
-        await update.message.reply_text("شما در حال حاضر در حال بازی هستید. لطفا بازی قبلی رو تمام کنید.")
+        await update.effective_message.reply_text("شما در حال حاضر در حال بازی هستید. لطفا بازی قبلی رو تمام کنید.")
         return
 
     # شروع بازی و ایجاد وضعیت اولیه
@@ -1290,7 +1408,7 @@ async def start_game(update, context):
         [InlineKeyboardButton("نسخه محدود", callback_data="limited_version")],
     ])
     
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         f"🎮 بازی حدس عدد شروع شد! لطفاً نسخه بازی رو انتخاب کنید.\n"
         f"(بازه این بار: {start_range} تا {end_range})",
         reply_markup=keyboard
@@ -1386,7 +1504,7 @@ async def help_navigation(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def show_top(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not user_scores:
-        await update.message.reply_text("📭 هنوز کسی امتیاز بازی نگرفته.")
+        await update.effective_message.reply_text("📭 هنوز کسی امتیاز بازی نگرفته.")
         return
 
     # مرتب‌سازی کاربران بر اساس امتیاز
@@ -1401,7 +1519,7 @@ async def show_top(update: Update, context: ContextTypes.DEFAULT_TYPE):
             name = f"User {uid}"
         text += f"{i}. 👤 {name} — {score} امتیاز\n"
 
-    await update.message.reply_text(text)
+    await update.effective_message.reply_text(text)
 
 
 
@@ -1447,7 +1565,8 @@ async def rank_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     current_level = u["level"]
     xp = u["xp"]
     next_level = current_level + 1
-    next_level_xp = 100 * (next_level ** 2)
+    # سطح L از ۱۰۰ × (L-1)^2 امتیاز شروع می‌شود (مطابق compute_level_from_xp)
+    next_level_xp = 100 * ((next_level - 1) ** 2)
     xp_needed = max(next_level_xp - xp, 0)
 
     await update.message.reply_text(
@@ -1614,6 +1733,7 @@ def main():
     app.add_handler(CommandHandler("rps", start_rps))
     app.add_handler(CommandHandler("addspecial", add_special))
     app.add_handler(CommandHandler("removespecial", remove_special))
+    app.add_handler(CommandHandler("setwelcome", set_welcome))
 
 
 
@@ -1628,16 +1748,17 @@ def main():
     app.add_handler(CallbackQueryHandler(button))
 
     # نکته: در python-telegram-bot در هر group فقط اولین هندلر مطابق اجرا می‌شود.
-    # به همین دلیل ضد لینک و هندلر بن/آنبن در group های جدا (قبل از handle_user_msg) ثبت شده‌اند.
+    # به همین دلیل ضد لینک، بن/آنبن و پاسخ ادمین در group های جدا (قبل از handle_user_msg) ثبت شده‌اند.
     app.add_handler(MessageHandler(filters.TEXT & filters.User(user_id=ADMIN_ID), admin_action_handler), group=-2)
     app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.GROUPS, anti_link_handler), group=-1)
-
-    app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.GROUPS, handle_user_msg))
-    app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.PRIVATE, handle_user_msg))
     app.add_handler(MessageHandler(
         filters.REPLY & filters.ChatType.PRIVATE & filters.User(user_id=ADMIN_IDS),
         handle_admin_reply
-    ))
+    ), group=-1)
+
+    app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome_new_members))
+    app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.GROUPS, handle_user_msg))
+    app.add_handler(MessageHandler(filters.TEXT & filters.ChatType.PRIVATE, handle_user_msg))
     app.add_handler(MessageHandler(
         (filters.PHOTO | filters.VIDEO | filters.VOICE | filters.ANIMATION | filters.Document.ALL) & filters.ChatType.PRIVATE,
         handle_chat_media
